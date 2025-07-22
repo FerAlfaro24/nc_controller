@@ -11,6 +11,7 @@ import 'servicios/auth_service.dart';
 import 'servicios/firebase_service.dart';
 import 'servicios/cloudinary_service.dart';
 import 'pantallas/login_screen.dart';
+import 'package:provider/provider.dart';
 
 void main() async {
   // CRÍTICO: Configurar manejo de errores ANTES de cualquier otra cosa
@@ -27,16 +28,6 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  // 🚀 CAMBIO: NO inicializar Firebase aquí, lo hacemos después
-  // try {
-  //   await Firebase.initializeApp(
-  //     options: DefaultFirebaseOptions.currentPlatform,
-  //   );
-  //   print("✅ Firebase inicializado correctamente");
-  // } catch (e) {
-  //   print("❌ Error inicializando Firebase: $e");
-  // }
 
   print("✅ Flutter inicializado - arrancando app inmediatamente");
 
@@ -55,21 +46,22 @@ class AplicacionPrincipal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'NC Controller',
-      debugShowCheckedModeBanner: false,
-      theme: TemaApp.temaOscuro,
+    return Provider<AuthService>(
+      create: (_) => AuthService(),
+      child: MaterialApp(
+        title: 'NC Controller',
+        debugShowCheckedModeBanner: false,
+        theme: TemaApp.temaOscuro,
+        home: const AppInitializer(),
 
-      // DIRECTO A LOGIN SIN PROVIDER
-      home: const AppInitializer(),
-
-      // Configurar manejo de errores personalizado MEJORADO
-      builder: (context, widget) {
-        ErrorWidget.builder = (FlutterErrorDetails errorDetails) {
-          return _buildErrorWidget(context, errorDetails);
-        };
-        return widget!;
-      },
+        // Configurar manejo de errores personalizado MEJORADO
+        builder: (context, widget) {
+          ErrorWidget.builder = (FlutterErrorDetails errorDetails) {
+            return _buildErrorWidget(context, errorDetails);
+          };
+          return widget!;
+        },
+      ),
     );
   }
 

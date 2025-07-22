@@ -2,7 +2,7 @@ name: nc_controller
 description: "Aplicación de control para figuras customizadas con Arduino y Bluetooth de Naboo Customs"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+7
 
 environment:
   sdk: ^3.6.0

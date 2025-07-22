@@ -343,15 +343,6 @@ class _PantallaLoginState extends State<PantallaLogin>
     }
   }
 
-  void _autocompletarAdmin() async {
-    _usuarioController.text = 'admin';
-    _passwordController.text = '1234';
-    // Si recordarme está activo, guardamos inmediatamente
-    if (_recordarme) {
-      await _guardarCredenciales();
-    }
-  }
-
   void _autocompletarUsuario() async {
     _usuarioController.text = 'usuario';
     _passwordController.text = '1234';
@@ -752,7 +743,7 @@ class _PantallaLoginState extends State<PantallaLogin>
                                     ),
                                   ),
 
-                                  // Botones de autocompletar
+                                  // Botón de autocompletar (solo usuario)
                                   Container(
                                     margin: const EdgeInsets.only(bottom: 24),
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -768,62 +759,29 @@ class _PantallaLoginState extends State<PantallaLogin>
                                         color: ColoresApp.bordeGris.withOpacity(0.3),
                                       ),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: TextButton.icon(
-                                            onPressed: _autocompletarAdmin,
-                                            icon: const Icon(
-                                              Icons.admin_panel_settings,
-                                              color: ColoresApp.rojoAcento,
-                                              size: 18,
-                                            ),
-                                            label: const Text(
-                                              'Admin',
-                                              style: TextStyle(
-                                                color: ColoresApp.rojoAcento,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            style: TextButton.styleFrom(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 8,
-                                              ),
-                                            ),
+                                    child: Center(
+                                      child: TextButton.icon(
+                                        onPressed: _autocompletarUsuario,
+                                        icon: const Icon(
+                                          Icons.person,
+                                          color: ColoresApp.cyanPrimario,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Usuario',
+                                          style: TextStyle(
+                                            color: ColoresApp.cyanPrimario,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
-                                        Container(
-                                          width: 1,
-                                          height: 30,
-                                          color: ColoresApp.bordeGris.withOpacity(0.3),
-                                        ),
-                                        Expanded(
-                                          child: TextButton.icon(
-                                            onPressed: _autocompletarUsuario,
-                                            icon: const Icon(
-                                              Icons.person,
-                                              color: ColoresApp.cyanPrimario,
-                                              size: 18,
-                                            ),
-                                            label: const Text(
-                                              'Usuario',
-                                              style: TextStyle(
-                                                color: ColoresApp.cyanPrimario,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            style: TextButton.styleFrom(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 8,
-                                              ),
-                                            ),
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
                                           ),
                                         ),
-                                      ],
+                                      ),
                                     ),
                                   ),
 
@@ -932,6 +890,3 @@ class _PantallaLoginState extends State<PantallaLogin>
     );
   }
 }
-
-// Nota: Asumo que tus otras clases como AuthService, ColoresApp, etc.,
-// están definidas correctamente en otros archivos.

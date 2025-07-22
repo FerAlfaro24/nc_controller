@@ -7,9 +7,28 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:119227194371:android:160136860e41dbc6d7c236",
+        "android_client_info": {
+          "package_name": "com.naboocustoms.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDNRLR-9F6dZLLQglWV_miHreLr-tHJiA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:119227194371:android:629c2dcad57bdae1d7c236",
         "android_client_info": {
-          "package_name": "com.naboocustoms.nccontroller"
+          "package_name": "com.naboocustoms.app"
         }
       },
       "oauth_client": [],
