@@ -28,12 +28,23 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
   List<BluetoothDevice> _devices = [];
   BluetoothDevice? _connectedDevice;
   bool _isScanning = false;
+  bool _hasSearchedOnce = false;
+
+  String get _expectedName => widget.figura.bluetoothConfig.nombreDispositivo;
+  BluetoothDeviceType get _configuredType {
+    final t = (widget.figura.bluetoothConfig.tipoModulo ?? '').toLowerCase().trim();
+    return t == 'classic' ? BluetoothDeviceType.classic : BluetoothDeviceType.ble; // BLE por defecto
+  }
 
   @override
   void initState() {
     super.initState();
     _setupAnimations();
     _setupBluetoothListeners();
+
+    // Configura el filtro por nombre y el tipo requerido por defecto
+    widget.bluetoothService.setTargetDeviceName(_expectedName);
+    widget.bluetoothService.setRequiredType(_configuredType);
   }
 
   void _setupAnimations() {
@@ -47,25 +58,21 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
   }
 
   void _setupBluetoothListeners() {
-    // Escuchar cambios de estado de conexión
     widget.bluetoothService.connectionState.listen((state) {
-      if (mounted) {
-        setState(() {
-          _connectionState = state;
-        });
-
-        _updatePulseAnimation();
-        widget.onConnectionChanged(_connectedDevice, state);
-      }
+      if (!mounted) return;
+      setState(() => _connectionState = state);
+      _updatePulseAnimation();
+      widget.onConnectionChanged(_connectedDevice, state);
     });
 
-    // Escuchar dispositivos descubiertos
     widget.bluetoothService.discoveredDevices.listen((devices) {
-      if (mounted) {
-        setState(() {
-          _devices = devices;
-        });
-      }
+      if (!mounted) return;
+      setState(() => _devices = devices);
+    });
+
+    widget.bluetoothService.isDiscovering.listen((discovering) {
+      if (!mounted) return;
+      setState(() => _isScanning = discovering);
     });
   }
 
@@ -75,14 +82,29 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
         _pulseController.repeat(reverse: true);
         break;
       case BluetoothConnectionState.connected:
-        _pulseController.forward();
-        break;
       case BluetoothConnectionState.error:
         _pulseController.forward();
         break;
       default:
         _pulseController.stop();
         _pulseController.reset();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BluetoothConnectionWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Si cambió la figura, actualiza filtros
+    if (oldWidget.figura.id != widget.figura.id ||
+        oldWidget.figura.bluetoothConfig.nombreDispositivo != _expectedName ||
+        oldWidget.figura.bluetoothConfig.tipoModulo != widget.figura.bluetoothConfig.tipoModulo) {
+      widget.bluetoothService.setTargetDeviceName(_expectedName);
+      widget.bluetoothService.setRequiredType(_configuredType);
+      // Resetea UI de resultados previos
+      setState(() {
+        _devices.clear();
+        _hasSearchedOnce = false;
+      });
     }
   }
 
@@ -118,10 +140,8 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
           _buildConnectionStatus(),
           const SizedBox(height: 20),
           _buildActionButton(),
-          if (_isScanning || _devices.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            _buildDevicesList(),
-          ],
+          const SizedBox(height: 20),
+          _buildDevicesList(),
         ],
       ),
     );
@@ -168,7 +188,7 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'CONEXIÓN BLUETOOTH',
                 style: TextStyle(
                   color: Colors.white,
@@ -179,14 +199,14 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
               ),
               const SizedBox(height: 4),
               Text(
-                'Dispositivo: ${widget.figura.bluetoothConfig.nombreDispositivo}',
+                'Dispositivo: $_expectedName',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.7),
                   fontSize: 12,
                 ),
               ),
               Text(
-                'Tipo: ${widget.figura.bluetoothConfig.tipoModulo.toUpperCase()}',
+                'Tipo: ${_configuredType.name.toUpperCase()}',
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.7),
                   fontSize: 12,
@@ -319,7 +339,7 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
   }
 
   Widget _buildDevicesList() {
-    if (_isScanning && _devices.isEmpty) {
+    if (_isScanning) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -327,16 +347,16 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
-          children: [
-            const CircularProgressIndicator(
+          children: const [
+            CircularProgressIndicator(
               color: ColoresApp.cyanPrimario,
               strokeWidth: 2,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             Text(
-              'Buscando dispositivos...',
+              'BUSCANDO DISPOSITIVOS...',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white70,
                 fontSize: 14,
               ),
             ),
@@ -345,7 +365,30 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
       );
     }
 
-    if (_devices.isEmpty) return const SizedBox.shrink();
+    if (!_hasSearchedOnce) {
+      return const SizedBox.shrink();
+    }
+
+    if (_devices.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.5),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withOpacity(0.12)),
+        ),
+        child: Text(
+          "No hay dispositivos compatibles con ‘$_expectedName’ encendidos o cerca",
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withOpacity(0.85),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -359,8 +402,8 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
+          const Padding(
+            padding: EdgeInsets.all(16),
             child: Row(
               children: [
                 Icon(
@@ -368,7 +411,7 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
                   color: ColoresApp.cyanPrimario,
                   size: 20,
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 Text(
                   'DISPOSITIVOS',
                   style: TextStyle(
@@ -405,9 +448,7 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
   }
 
   Widget _buildDeviceTile(BluetoothDevice device) {
-    final isTargetDevice = device.name.toLowerCase().contains(
-      widget.figura.bluetoothConfig.nombreDispositivo.toLowerCase(),
-    );
+    final isTargetDevice = device.name.toLowerCase().contains(_expectedName.toLowerCase());
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -447,7 +488,6 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
             ),
           ),
           const SizedBox(height: 2),
-          // 🚀 SECCIÓN ARREGLADA - Sin overflow
           Row(
             children: [
               Container(
@@ -469,7 +509,6 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
                   ),
                 ),
               ),
-              // 🚀 LÓGICA MEJORADA: Si es compatible, NO mostrar dBm
               if (isTargetDevice) ...[
                 const SizedBox(width: 10),
                 Container(
@@ -478,7 +517,7 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
                     color: ColoresApp.verdeAcento.withOpacity(0.3),
                     borderRadius: BorderRadius.circular(3),
                   ),
-                  child: Text(
+                  child: const Text(
                     'COMPATIBLE',
                     style: TextStyle(
                       color: ColoresApp.verdeAcento,
@@ -488,7 +527,6 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
                   ),
                 ),
               ] else if (device.rssi != null) ...[
-                // 🆕 Solo mostrar dBm si NO es compatible
                 const SizedBox(width: 8),
                 Icon(
                   _getSignalIcon(device.rssi!),
@@ -525,7 +563,8 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
           size: 20,
         ),
       ),
-      onTap: () => _connectToDevice(device),
+      // Importante: evitar doble intento. El tap del tile no conecta.
+      onTap: null,
     );
   }
 
@@ -555,12 +594,10 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
     }
   }
 
-  // ✅ CORREGIDO: Iconos de señal que SÍ existen
   IconData _getSignalIcon(int rssi) {
     if (rssi > -50) return Icons.signal_cellular_4_bar;
-    if (rssi > -70) return Icons.signal_cellular_0_bar; // ✅ Cambiado a cellular
-    if (rssi > -80) return Icons.signal_cellular_0_bar; // ✅ Cambiado a cellular
-    return Icons.signal_cellular_0_bar; // ✅ Cambiado a cellular
+    if (rssi > -70) return Icons.network_cell;
+    return Icons.signal_cellular_0_bar;
   }
 
   Color _getSignalColor(int rssi) {
@@ -571,46 +608,28 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
 
   Future<void> _startScan() async {
     setState(() {
-      _isScanning = true;
       _devices.clear();
+      _hasSearchedOnce = true;
     });
 
-    final deviceType = widget.figura.bluetoothConfig.tipoModulo == 'ble'
-        ? BluetoothDeviceType.ble
-        : BluetoothDeviceType.classic;
+    // Configura tipo y nombre objetivo antes de iniciar
+    widget.bluetoothService.setTargetDeviceName(_expectedName);
+    widget.bluetoothService.setRequiredType(_configuredType);
 
-    final success = await widget.bluetoothService.startDiscovery(
-      deviceType: deviceType,
-    );
+    final success = await widget.bluetoothService.startDiscovery(); // usa el tipo configurado (BLE por defecto)
 
-    if (!success) {
-      setState(() {
-        _isScanning = false;
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error iniciando búsqueda Bluetooth'),
-            backgroundColor: ColoresApp.error,
-          ),
-        );
-      }
+    if (!success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error iniciando búsqueda Bluetooth'),
+          backgroundColor: ColoresApp.error,
+        ),
+      );
     }
-
-    // Detener automáticamente después de 30 segundos
-    Future.delayed(const Duration(seconds: 30), () {
-      if (mounted && _isScanning) {
-        _stopScan();
-      }
-    });
   }
 
   Future<void> _stopScan() async {
     await widget.bluetoothService.stopDiscovery();
-    setState(() {
-      _isScanning = false;
-    });
   }
 
   Future<void> _connectToDevice(BluetoothDevice device) async {
@@ -618,28 +637,19 @@ class _BluetoothConnectionWidgetState extends State<BluetoothConnectionWidget>
 
     await _stopScan();
 
-    final success = await widget.bluetoothService.connectToDevice(device);
+    final success = await widget.bluetoothService.connectToDevice(
+      device,
+      forcedType: _configuredType, // fuerza BLE o CLASSIC según la figura (BLE por defecto)
+    );
 
     if (success) {
-      setState(() {
-        _connectedDevice = device;
-      });
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error conectando a ${device.name}'),
-            backgroundColor: ColoresApp.error,
-          ),
-        );
-      }
+      setState(() => _connectedDevice = device);
     }
+    // Si falla, no mostramos SnackBar; el header reflejará ERROR y el usuario puede elegir otro.
   }
 
   Future<void> _disconnect() async {
     await widget.bluetoothService.disconnect();
-    setState(() {
-      _connectedDevice = null;
-    });
+    setState(() => _connectedDevice = null);
   }
 }

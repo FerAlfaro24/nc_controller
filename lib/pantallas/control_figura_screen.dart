@@ -41,6 +41,7 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
   bool _smokeEnabled = false;
   int _currentImageIndex = 0;
   Timer? _imageTimer;
+  StreamSubscription<BluetoothConnectionState>? _connSub;
 
   @override
   void initState() {
@@ -81,16 +82,45 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
     _ledStates = List.filled(widget.figura.componentes.leds.cantidad, false);
   }
 
-  void _initializeBluetooth() async {
-    await _bluetoothService.initialize();
+  Future<void> _initializeBluetooth() async {
+    final ok = await _bluetoothService.initialize();
 
-    _bluetoothService.connectionState.listen((state) {
-      if (mounted) {
-        setState(() {
-          _connectionState = state;
-        });
+    // Configurar el filtro por nombre esperado para esta figura
+    final expectedName = widget.figura.bluetoothConfig.nombreDispositivo;
+    if (expectedName.isNotEmpty) {
+      _bluetoothService.setTargetDeviceName(expectedName);
+      print('🎯 Filtro de dispositivos configurado a: $expectedName');
+    }
+
+    // Suscribirse a cambios de conexión
+    _connSub = _bluetoothService.connectionState.listen((state) {
+      if (!mounted) return;
+      setState(() {
+        _connectionState = state;
+      });
+
+      // Feedback ante error de conexión (por timeout u otro)
+      if (state == BluetoothConnectionState.error) {
+        final msg = 'No se pudo conectar. Revisa que ${expectedName.isNotEmpty ? expectedName : 'el dispositivo'} esté encendido y cerca.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
       }
     });
+
+    // Importante: NO iniciar búsqueda automáticamente. El usuario la dispara desde el widget.
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Bluetooth no disponible o permisos denegados.'),
+          backgroundColor: ColoresApp.error,
+        ),
+      );
+    }
   }
 
   void _startImageRotation() {
@@ -98,8 +128,8 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
       _imageTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
         if (mounted) {
           setState(() {
-            _currentImageIndex = (_currentImageIndex + 1) %
-                (widget.figura.imagenesExtra.length + 1);
+            _currentImageIndex =
+                (_currentImageIndex + 1) % (widget.figura.imagenesExtra.length + 1);
           });
         }
       });
@@ -120,12 +150,22 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
     _slideController.dispose();
     _audioPlayer.dispose();
     _imageTimer?.cancel();
+    _connSub?.cancel();
+
+    // Detener discovery y desconectar al salir
+    _bluetoothService.stopDiscovery();
+    if (_bluetoothService.isConnected) {
+      _bluetoothService.disconnect();
+    }
+
     super.dispose();
   }
 
+  bool get _showConnectingOverlay =>
+      _connectionState == BluetoothConnectionState.connecting;
+
   @override
   Widget build(BuildContext context) {
-    // Establece el color de la barra de estado a negro
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.black,
@@ -134,41 +174,103 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
     );
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage('assets/imagenes/fondovacio.png'),
-            fit: BoxFit.cover,
-          ),
-        ),
-        child: SafeArea(
-          child: SlideTransition(
-            position: _slideAnimation,
-            child: Column(
-              children: [
-                _buildHeader(),
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          _buildMainImageSection(),
-                          const SizedBox(height: 24),
-                          _buildConnectionSection(),
-                          const SizedBox(height: 24),
-                          _buildControlsSection(),
-                          const SizedBox(height: 100),
-                        ],
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage('assets/imagenes/fondovacio.png'),
+                fit: BoxFit.cover,
+              ),
+            ),
+            child: SafeArea(
+              child: SlideTransition(
+                position: _slideAnimation,
+                child: Column(
+                  children: [
+                    _buildHeader(),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              _buildMainImageSection(),
+                              const SizedBox(height: 24),
+                              _buildConnectionSection(),
+                              const SizedBox(height: 24),
+                              _buildControlsSection(),
+                              const SizedBox(height: 100),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+
+          // Overlay bloqueante durante conexión
+          if (_showConnectingOverlay)
+            IgnorePointer(
+              ignoring: false,
+              child: Container(
+                color: Colors.black.withOpacity(0.6),
+                child: Center(
+                  child: _buildConnectingIndicator(),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConnectingIndicator() {
+    final expectedName = widget.figura.bluetoothConfig.nombreDispositivo;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.12)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 36,
+            height: 36,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              color: ColoresApp.cyanPrimario,
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Conectando...',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            expectedName.isNotEmpty
+                ? 'Esperando respuesta de $expectedName'
+                : 'Esperando respuesta del dispositivo',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.78),
+              fontSize: 13,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
@@ -419,11 +521,18 @@ class _PantallaControlFiguraState extends State<PantallaControlFigura>
     return BluetoothConnectionWidget(
       bluetoothService: _bluetoothService,
       figura: widget.figura,
-      onConnectionChanged: (device, state) {
+      onConnectionChanged: (device, state) async {
         setState(() {
           _connectedDevice = device;
           _connectionState = state;
         });
+
+        if (state == BluetoothConnectionState.connected) {
+          await _bluetoothService.stopDiscovery();
+        } else if (state == BluetoothConnectionState.disconnected ||
+            state == BluetoothConnectionState.error) {
+          // No relanzamos la búsqueda automáticamente; el usuario decide
+        }
       },
     );
   }

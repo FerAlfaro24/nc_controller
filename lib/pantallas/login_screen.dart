@@ -352,6 +352,67 @@ class _PantallaLoginState extends State<PantallaLogin>
     }
   }
 
+  void _entrarComoInvitado() async {
+    if (_cargando) return;
+    try {
+      // Feedback visual
+      final snackBarController = ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.person_outline, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('Modo invitado activado. Algunas funciones estarán limitadas.')),
+            ],
+          ),
+          backgroundColor: ColoresApp.cyanPrimario,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      await snackBarController.closed;
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) => const PantallaHome(),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(1.0, 0.0),
+                end: Offset.zero,
+              ).animate(CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeInOutCubic,
+              )),
+              child: child,
+            );
+          },
+          transitionDuration: const Duration(milliseconds: 600),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text('No se pudo entrar como invitado: $e')),
+            ],
+          ),
+          backgroundColor: ColoresApp.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
     // Tu método build() permanece intacto.
@@ -743,46 +804,46 @@ class _PantallaLoginState extends State<PantallaLogin>
                                     ),
                                   ),
 
-                                  // Botón de autocompletar (solo usuario)
-                                  Container(
-                                    margin: const EdgeInsets.only(bottom: 24),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          Colors.black.withOpacity(0.3),
-                                          Colors.black.withOpacity(0.1),
-                                        ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: ColoresApp.bordeGris.withOpacity(0.3),
-                                      ),
-                                    ),
-                                    child: Center(
-                                      child: TextButton.icon(
-                                        onPressed: _autocompletarUsuario,
+                                  // Acción secundaria: Entrar como invitado (más sutil y clara)
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        onPressed: _entrarComoInvitado,
                                         icon: const Icon(
-                                          Icons.person,
+                                          Icons.person_outline,
+                                          size: 20,
                                           color: ColoresApp.cyanPrimario,
-                                          size: 18,
                                         ),
                                         label: const Text(
-                                          'Usuario',
+                                          'Entrar como invitado',
                                           style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
                                             color: ColoresApp.cyanPrimario,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
+                                            letterSpacing: 0.2,
                                           ),
                                         ),
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
+                                        style: OutlinedButton.styleFrom(
+                                          side: BorderSide(color: ColoresApp.cyanPrimario.withOpacity(0.5), width: 1),
+                                          foregroundColor: ColoresApp.cyanPrimario,
+                                          padding: const EdgeInsets.symmetric(vertical: 14),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                          backgroundColor: Colors.black.withOpacity(0.08),
                                         ),
                                       ),
-                                    ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Podrás explorar la app, pero algunas funciones estarán limitadas hasta iniciar sesión.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: ColoresApp.textoSecundario,
+                                          fontSize: 12,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 24),
+                                    ],
                                   ),
 
                                   // Botón de login animado
